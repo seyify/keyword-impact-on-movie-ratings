@@ -6,11 +6,11 @@ data_loader.MovieLensData 객체를 받아 4개의 차트를 독립적으로 그
 
 Functions
 ---------
-plot_avg_rating(data)       : 그래프1 – x=category, y=avg_rating  (장르별 라인)
-plot_pct_in_genre(data)     : 그래프2 – x=category, y=pct_in_genre (장르별 라인)
-plot_count(data)            : 그래프3 – x=category, y=count        (장르별 라인)
+plot_avg_rating(data)       : 그래프1 – x=category, y=avg_rating  (line by genres)
+plot_pct_in_genre(data)     : 그래프2 – x=category, y=pct_in_genre (line by genres)
+plot_count(data)            : 그래프3 – x=category, y=count        (line by genres)
 plot_rating_errorbar(data)  : 그래프4 – category별 μ ± 1/2/3σ + 전체 μ̄ 점선
-plot_all(data)              : 위 4개를 순서대로 모두 실행
+plot_all(data)              : run all data according to the orders 
 """
 
 from __future__ import annotations
@@ -21,9 +21,9 @@ import matplotlib.ticker as mticker
 from data_loader import MovieLensData
 
 
-# ──────────────────────────────────────────────────────────────
+# 
 # 내부 헬퍼
-# ──────────────────────────────────────────────────────────────
+# 
 
 def _base_line_chart(
     data: MovieLensData,
@@ -52,9 +52,9 @@ def _base_line_chart(
     return fig
 
 
-# ──────────────────────────────────────────────────────────────
+# 
 # 공개 함수
-# ──────────────────────────────────────────────────────────────
+# 
 
 def plot_avg_rating(data: MovieLensData) -> plt.Figure:
     """
@@ -72,7 +72,7 @@ def plot_avg_rating(data: MovieLensData) -> plt.Figure:
 def plot_pct_in_genre(data: MovieLensData) -> plt.Figure:
     """
     그래프 2
-    x=category, y=pct_in_genre (%), 장르별 다른 색 라인 차트.
+    x=category, y=pct_in_genre (%), Line chart with different colors for each genre
     """
     return _base_line_chart(
         data,
@@ -84,8 +84,8 @@ def plot_pct_in_genre(data: MovieLensData) -> plt.Figure:
 
 def plot_count(data: MovieLensData) -> plt.Figure:
     """
-    그래프 3
-    x=category, y=count (절대값), 장르별 다른 색 라인 차트.
+    graph 3
+    x=category, y=count (absolute values) Line chart with different colors for each genre
     """
     fig = _base_line_chart(
         data,
@@ -93,7 +93,7 @@ def plot_count(data: MovieLensData) -> plt.Figure:
         ylabel="count (within genre)",
         title="Genre × Category  —  Absolute Tag Count",
     )
-    # 큰 수치이므로 천 단위 콤마 포맷 적용
+    # Apply thousands separator formatting (e.g., 1,000) since the values are large
     fig.axes[0].yaxis.set_major_formatter(
         mticker.FuncFormatter(lambda v, _: f"{int(v):,}")
     )
@@ -102,14 +102,14 @@ def plot_count(data: MovieLensData) -> plt.Figure:
 
 def plot_rating_errorbar(data: MovieLensData) -> plt.Figure:
     """
-    그래프 4
-    category별 μ ± 1σ / ±2σ / ±3σ 에러바 + 전체 키워드 평균(μ̄) 점선.
-    배경에 장르별 avg_rating 산점도(지터 포함) 표시.
+    graoh 4
+    Error bars for each category showing μ ± 1σ / ±2σ / ±3σ
+    Background scatter plot of avg_rating by genre (with jitter applied)
     """
     stats = data.category_stats()
     overall_mu = stats["mu"].mean()
 
-    # 장르 산점도용 x 위치 계산 (지터)
+    # Calculate x positions for the genre scatter plot (jitter)
     cat_to_x = {c: i for i, c in enumerate(stats["category"].tolist())}
     rng = np.random.default_rng(0)
     x_pts = data.df["category"].map(cat_to_x).astype(float).to_numpy()
@@ -122,13 +122,13 @@ def plot_rating_errorbar(data: MovieLensData) -> plt.Figure:
 
     fig, ax = plt.subplots(figsize=(16, 7))
 
-    # 장르 관측치 (배경 산점)
+    # Genre observations (background scatter plot)
     ax.scatter(x_pts, y_pts, s=18, alpha=0.45, color="steelblue", label="genre points")
 
-    # μ 점
+    # μ dot
     ax.scatter(x, mu, s=90, zorder=5, color="crimson", label="mean (μ)")
 
-    # 에러바: ±1σ, ±2σ, ±3σ
+    # Error bar : ±1σ, ±2σ, ±3σ
     for n_sig, lw, cap_lw, alpha, label in [
         (1, 2.5, 8, 0.90, "±1σ"),
         (2, 1.8, 7, 0.65, "±2σ"),
@@ -144,7 +144,7 @@ def plot_rating_errorbar(data: MovieLensData) -> plt.Figure:
             label=label,
         )
 
-    # 전체 키워드 평균 μ̄ 점선
+    # Dashed line representing the overall keyword average (μ̄)
     ax.axhline(
         y=overall_mu,
         linestyle="--",
@@ -169,8 +169,8 @@ def plot_rating_errorbar(data: MovieLensData) -> plt.Figure:
 
 def plot_all(data: MovieLensData) -> None:
     """
-    4개의 차트를 순서대로 모두 그립니다.
-    각 figure 는 plt.show() 로 표시됩니다.
+    It draws all four charts in sequence.
+    Each figure is displayed using plt.show().
     """
     for fn in (plot_avg_rating, plot_pct_in_genre, plot_count, plot_rating_errorbar):
         fig = fn(data)
@@ -178,9 +178,9 @@ def plot_all(data: MovieLensData) -> None:
         plt.close(fig)
 
 
-# ──────────────────────────────────────────────────────────────
-# 스크립트로 직접 실행할 때 (python assessment.py)
-# ──────────────────────────────────────────────────────────────
+# 
+# Run this directly as a script. (python assessment.py)
+# 
 if __name__ == "__main__":
     data = MovieLensData.build_from_rows()
     plot_all(data)
