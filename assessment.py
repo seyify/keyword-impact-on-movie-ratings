@@ -1,16 +1,13 @@
 """
 assessment.py
-─────────────
-MovieLens zero-shot 분석 결과 시각화 모듈.
-data_loader.MovieLensData 객체를 받아 4개의 차트를 독립적으로 그립니다.
 
-Functions
----------
-plot_avg_rating(data)       : 그래프1 – x=category, y=avg_rating  (line by genres)
-plot_pct_in_genre(data)     : 그래프2 – x=category, y=pct_in_genre (line by genres)
-plot_count(data)            : 그래프3 – x=category, y=count        (line by genres)
-plot_rating_errorbar(data)  : 그래프4 – category별 μ ± 1/2/3σ + 전체 μ̄ 점선
-plot_all(data)              : run all data according to the orders 
+Plots for the MovieLens zero-shot tag analysis.
+Takes a MovieLensData object (from data_loader.py) and draws 4 charts:
+
+  1. avg rating per category, one line per genre
+  2. % of tags in each category within a genre
+  3. raw tag count per category
+  4. mean rating per category with 1/2/3 sigma error bars
 """
 
 from __future__ import annotations
@@ -21,18 +18,8 @@ import matplotlib.ticker as mticker
 from data_loader import MovieLensData
 
 
-# 
-# 내부 헬퍼
-# 
-
-def _base_line_chart(
-    data: MovieLensData,
-    y_col: str,
-    ylabel: str,
-    title: str,
-    figsize: tuple = (14, 6),
-) -> plt.Figure:
-    """장르별 라인 차트의 공통 뼈대."""
+def _base_line_chart(data, y_col, ylabel, title, figsize=(14, 6)):
+    # charts 1-3 share the same layout, only the y column changes
     fig, ax = plt.subplots(figsize=figsize)
 
     for g in data.genres:
@@ -52,15 +39,8 @@ def _base_line_chart(
     return fig
 
 
-# 
-# 공개 함수
-# 
-
-def plot_avg_rating(data: MovieLensData) -> plt.Figure:
-    """
-    그래프 1
-    x=category, y=avg_rating, 장르별 다른 색 라인 차트.
-    """
+def plot_avg_rating(data):
+    # chart 1
     return _base_line_chart(
         data,
         y_col="avg_rating",
@@ -69,11 +49,8 @@ def plot_avg_rating(data: MovieLensData) -> plt.Figure:
     )
 
 
-def plot_pct_in_genre(data: MovieLensData) -> plt.Figure:
-    """
-    그래프 2
-    x=category, y=pct_in_genre (%), Line chart with different colors for each genre
-    """
+def plot_pct_in_genre(data):
+    # chart 2
     return _base_line_chart(
         data,
         y_col="pct_in_genre",
@@ -82,34 +59,27 @@ def plot_pct_in_genre(data: MovieLensData) -> plt.Figure:
     )
 
 
-def plot_count(data: MovieLensData) -> plt.Figure:
-    """
-    graph 3
-    x=category, y=count (absolute values) Line chart with different colors for each genre
-    """
+def plot_count(data):
+    # chart 3
     fig = _base_line_chart(
         data,
         y_col="count",
         ylabel="count (within genre)",
         title="Genre × Category  —  Absolute Tag Count",
     )
-    # Apply thousands separator formatting (e.g., 1,000) since the values are large
+    # numbers get big, so use 1,000 style labels
     fig.axes[0].yaxis.set_major_formatter(
         mticker.FuncFormatter(lambda v, _: f"{int(v):,}")
     )
     return fig
 
 
-def plot_rating_errorbar(data: MovieLensData) -> plt.Figure:
-    """
-    graoh 4
-    Error bars for each category showing μ ± 1σ / ±2σ / ±3σ
-    Background scatter plot of avg_rating by genre (with jitter applied)
-    """
+def plot_rating_errorbar(data):
+    # chart 4: mean +- 1/2/3 sigma per category, genre points in the background
     stats = data.category_stats()
     overall_mu = stats["mu"].mean()
 
-    # Calculate x positions for the genre scatter plot (jitter)
+    # jitter the genre points a bit so they don't overlap
     cat_to_x = {c: i for i, c in enumerate(stats["category"].tolist())}
     rng = np.random.default_rng(0)
     x_pts = data.df["category"].map(cat_to_x).astype(float).to_numpy()
@@ -117,34 +87,26 @@ def plot_rating_errorbar(data: MovieLensData) -> plt.Figure:
     y_pts = data.df["avg_rating"].to_numpy()
 
     x = np.arange(len(stats))
-    mu  = stats["mu"].to_numpy()
+    mu = stats["mu"].to_numpy()
     sig = stats["sigma"].to_numpy()
 
     fig, ax = plt.subplots(figsize=(16, 7))
 
-    # Genre observations (background scatter plot)
     ax.scatter(x_pts, y_pts, s=18, alpha=0.45, color="steelblue", label="genre points")
-
-    # μ dot
     ax.scatter(x, mu, s=90, zorder=5, color="crimson", label="mean (μ)")
 
-    # Error bar : ±1σ, ±2σ, ±3σ
-    for n_sig, lw, cap_lw, alpha, label in [
-        (1, 2.5, 8, 0.90, "±1σ"),
-        (2, 1.8, 7, 0.65, "±2σ"),
-        (3, 1.2, 6, 0.45, "±3σ"),
-    ]:
+    for n_sig, lw, cap, alpha in [(1, 2.5, 8, 0.9), (2, 1.8, 7, 0.65), (3, 1.2, 6, 0.45)]:
         ax.errorbar(
             x, mu,
             yerr=n_sig * sig,
             fmt="none",
             elinewidth=lw,
-            capsize=cap_lw,
+            capsize=cap,
             alpha=alpha,
-            label=label,
+            label=f"±{n_sig}σ",
         )
 
-    # Dashed line representing the overall keyword average (μ̄)
+    # average of all category means
     ax.axhline(
         y=overall_mu,
         linestyle="--",
@@ -153,10 +115,7 @@ def plot_rating_errorbar(data: MovieLensData) -> plt.Figure:
         label=f"overall mean of μ  (μ̄ = {overall_mu:.3f})",
     )
 
-    ax.set_title(
-        "Category  —  Rating Distribution (μ ± σ)",
-        fontsize=13, fontweight="bold", pad=12
-    )
+    ax.set_title("Category  —  Rating Distribution (μ ± σ)", fontsize=13, fontweight="bold", pad=12)
     ax.set_xlabel("keyword classification (category)", fontsize=11)
     ax.set_ylabel("rating", fontsize=11)
     ax.set_xticks(x)
@@ -167,20 +126,13 @@ def plot_rating_errorbar(data: MovieLensData) -> plt.Figure:
     return fig
 
 
-def plot_all(data: MovieLensData) -> None:
-    """
-    It draws all four charts in sequence.
-    Each figure is displayed using plt.show().
-    """
+def plot_all(data):
     for fn in (plot_avg_rating, plot_pct_in_genre, plot_count, plot_rating_errorbar):
         fig = fn(data)
         plt.show()
         plt.close(fig)
 
 
-# 
-# Run this directly as a script. (python assessment.py)
-# 
 if __name__ == "__main__":
     data = MovieLensData.build_from_rows()
     plot_all(data)

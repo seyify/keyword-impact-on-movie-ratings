@@ -1,21 +1,19 @@
 """
 data_loader.py
-──────────────
-MovieLens zero-shot 분석 결과를 담는 데이터 클래스 모듈.
-- MovieLensData : 장르×카테고리 집계 DataFrame + overall 분포 DataFrame 보유
-- build_from_rows() : 딕셔너리 rows 리스트에서 직접 생성 (기본값)
-- build_from_csv()  : CSV 파일에서 직접 생성 (선택)
+
+Holds the aggregated MovieLens zero-shot results.
+- MovieLensData: genre x category table + overall table
+- build_from_rows(): build from a list of dicts (uses the hardcoded data by default)
+- build_from_csv(): build from csv files
 """
 
 from __future__ import annotations
 
 import pandas as pd
+import matplotlib.pyplot as plt
 from dataclasses import dataclass, field
-from typing import Optional
 
-# ──────────────────────────────────────────────
-# 기본 카테고리 순서 (시각화에서 공통으로 사용)
-# ──────────────────────────────────────────────
+# category order used on the x axis of every chart
 DEFAULT_CATEGORY_ORDER = [
     "crime / mystery",
     "romantic",
@@ -33,9 +31,7 @@ DEFAULT_CATEGORY_ORDER = [
     "dark / bleak",
 ]
 
-# ──────────────────────────────────────────────
-# 기본 rows 데이터 (하드코딩)
-# ──────────────────────────────────────────────
+# genre x category results (hardcoded)
 _DEFAULT_ROWS = [
     {"genre": "(no genres listed)", "category": "crime / mystery", "count": 2, "avg_rating": 4.250000},
     {"genre": "(no genres listed)", "category": "romantic", "count": 5, "avg_rating": 4.100000},
@@ -357,74 +353,36 @@ _DEFAULT_OVERALL_ROWS = [
 ]
 
 
-# ──────────────────────────────────────────────
-# 메인 데이터 클래스
-# ──────────────────────────────────────────────
 @dataclass
 class MovieLensData:
-    """
-    장르×카테고리 집계 결과를 보유하는 컨테이너.
-
-    Attributes
-    ----------
-    df : pd.DataFrame
-        columns: genre, category, count, avg_rating, pct_in_genre
-    overall_df : pd.DataFrame
-        columns: category, count, avg_rating, pct_total
-    genres : list[str]
-        정렬된 고유 장르 리스트
-    category_order : list[str]
-        시각화에 사용할 카테고리 순서
-    color_map : dict[str, tuple]
-        genre → matplotlib RGBA color
-    """
-    df: pd.DataFrame
-    overall_df: pd.DataFrame
+    df: pd.DataFrame          # genre, category, count, avg_rating, pct_in_genre
+    overall_df: pd.DataFrame  # category, count, avg_rating, pct_total
     genres: list = field(default_factory=list)
     category_order: list = field(default_factory=list)
-    color_map: dict = field(default_factory=dict)
-
-    # ── 팩토리 메서드들 ───────────────────────
+    color_map: dict = field(default_factory=dict)  # genre -> color
 
     @classmethod
-    def build_from_rows(
-        cls,
-        rows: Optional[list] = None,
-        overall_rows: Optional[list] = None,
-        category_order: Optional[list] = None,
-        cmap_name: str = "tab20",
-    ) -> "MovieLensData":
-        """
-        딕셔너리 rows 리스트에서 MovieLensData를 생성합니다.
-        rows / overall_rows 를 생략하면 내장 기본값을 사용합니다.
-        """
-        import matplotlib.pyplot as plt
-
+    def build_from_rows(cls, rows=None, overall_rows=None, category_order=None, cmap_name="tab20"):
         rows = rows or _DEFAULT_ROWS
         overall_rows = overall_rows or _DEFAULT_OVERALL_ROWS
 
-        # ── genre×category 집계 df ──
         df = pd.DataFrame(rows)
         if "pct_in_genre" not in df.columns:
             df["pct_in_genre"] = (
-                df["count"]
-                / df.groupby("genre")["count"].transform("sum")
-                * 100
+                df["count"] / df.groupby("genre")["count"].transform("sum") * 100
             ).round(2)
 
-        # ── overall df ──
         overall_df = pd.DataFrame(overall_rows)
         if "pct_total" not in overall_df.columns:
             overall_df["pct_total"] = (
                 overall_df["count"] / overall_df["count"].sum() * 100
             ).round(2)
 
-        # ── 카테고리 순서 ──
+        # keep only categories that actually show up in the data
         cat_order = category_order or DEFAULT_CATEGORY_ORDER
         existing_cats = set(df["category"])
         cat_order = [c for c in cat_order if c in existing_cats]
 
-        # ── 장르 & 색상 매핑 ──
         genres = sorted(df["genre"].unique().tolist())
         cmap = plt.get_cmap(cmap_name)
         color_map = {g: cmap(i % 20) for i, g in enumerate(genres)}
@@ -438,39 +396,28 @@ class MovieLensData:
         )
 
     @classmethod
-    def build_from_csv(
-        cls,
-        genre_csv: str,
-        overall_csv: Optional[str] = None,
-        category_order: Optional[list] = None,
-        cmap_name: str = "tab20",
-    ) -> "MovieLensData":
-        """
-        CSV 파일에서 MovieLensData를 생성합니다.
-        genre_csv : genre, category, count, avg_rating 컬럼을 가진 CSV 경로
-        overall_csv : category, count, avg_rating 컬럼을 가진 CSV 경로 (선택)
-        """
+    def build_from_csv(cls, genre_csv, overall_csv=None, category_order=None, cmap_name="tab20"):
+        # genre_csv needs: genre, category, count, avg_rating
+        # overall_csv (optional) needs: category, count, avg_rating
         df = pd.read_csv(genre_csv)
-        overall_df = pd.read_csv(overall_csv) if overall_csv else pd.DataFrame(
-            columns=["category", "count", "avg_rating"]
+        if overall_csv:
+            overall_df = pd.read_csv(overall_csv)
+        else:
+            overall_df = pd.DataFrame(columns=["category", "count", "avg_rating"])
+        return cls.build_from_rows(
+            df.to_dict("records"), overall_df.to_dict("records"), category_order, cmap_name
         )
-        rows = df.to_dict("records")
-        overall_rows = overall_df.to_dict("records")
-        return cls.build_from_rows(rows, overall_rows, category_order, cmap_name)
 
-    # ── 편의 메서드 ───────────────────────────
-
-    def get_genre_sub(self, genre: str) -> pd.DataFrame:
-        """특정 장르의 데이터를 category_order 순으로 정렬해 반환합니다."""
+    def get_genre_sub(self, genre):
+        # one genre's rows, sorted by category_order
         sub = self.df[self.df["genre"] == genre].copy()
         sub["category"] = pd.Categorical(
             sub["category"], categories=self.category_order, ordered=True
         )
         return sub.sort_values("category")
 
-    def category_stats(self) -> pd.DataFrame:
-        """category별 avg_rating 의 μ, σ 를 반환합니다."""
-        import numpy as np
+    def category_stats(self):
+        # mean and std of avg_rating across genres, per category
         stats = (
             self.df.groupby("category")["avg_rating"]
             .agg(mu="mean", sigma=lambda x: x.std(ddof=1))
